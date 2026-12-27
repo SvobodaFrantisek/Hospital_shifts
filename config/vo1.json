@@ -1,0 +1,13 @@
+{
+  "run": {
+    "mode": "UNLIMITED",
+    "workers": 2
+  },
+  "schedule": {
+    "days": 2
+  },
+  "doctors": [
+    { "name": "Adam" },
+    { "name": "Barbara" }
+  ]
+}
