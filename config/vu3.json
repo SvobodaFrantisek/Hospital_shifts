@@ -1,0 +1,31 @@
+{
+  "run": {
+    "mode": "UNLIMITED",
+    "workers": 2
+  },
+  "schedule": {
+    "days": 2,
+    "start_weekday": 5,
+    "shifts": {
+      "day": {
+        "weekday_count": 2,
+        "weekend_count": 1,
+        "required_quals": { "senior": 1 }
+      },
+      "night": {
+        "weekday_count": 1,
+        "weekend_count": 1,
+        "required_quals": { "senior": 1 }
+      }
+    }
+  },
+  "rules": {
+    "no_day_after_night": true
+  },
+  "doctors": [
+    { "name": "Adam", "qualifications": ["senior"] },
+    { "name": "Barbara", "qualifications": ["senior"] },
+    { "name": "Cyril", "qualifications": [] },
+    { "name": "Dana", "qualifications": [] }
+  ]
+}

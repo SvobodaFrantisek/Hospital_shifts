@@ -1,0 +1,26 @@
+{
+  "run": {
+    "mode": "UNLIMITED",
+    "workers": 2
+  },
+  "schedule": {
+    "days": 3,
+    "start_weekday": 5,
+    "shifts": {
+      "day": { "weekday_count": 2, "weekend_count": 1 },
+      "night": { "weekday_count": 1, "weekend_count": 1 }
+    }
+  },
+  "rules": {
+    "no_day_after_night": true,
+    "no_consecutive_nights": true,
+    "max_consecutive_days": 2,
+    "cannot_work_together": [["Adam", "Barbara"]]
+  },
+  "doctors": [
+    { "name": "Adam", "unavailable_ranges": [[2, 3]] },
+    { "name": "Barbara", "unavailable_weekdays": [7] },
+    { "name": "Cyril" },
+    { "name": "Dana" }
+  ]
+}

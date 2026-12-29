@@ -1,0 +1,31 @@
+{
+  "run": {
+    "mode": "UNLIMITED",
+    "workers": 2
+  },
+  "schedule": {
+    "days": 3
+  },
+  "rules": {
+    "no_day_after_night": true
+  },
+  "doctors": [
+    {
+      "name": "Adam",
+      "unavailable_days": [2],
+      "min_shifts": 1,
+      "max_shifts": 2
+    },
+    {
+      "name": "Barbara",
+      "allowed_shifts": ["night"],
+      "min_shifts": 1,
+      "max_shifts": 2
+    },
+    {
+      "name": "Cyril",
+      "min_shifts": 1,
+      "max_shifts": 3
+    }
+  ]
+}
