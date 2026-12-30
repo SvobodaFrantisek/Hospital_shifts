@@ -3,6 +3,7 @@ import time
 import queue
 import multiprocessing
 import threading
+from save_logs import log_event
 
 
 def get_weekday(schedule_cfg, day):
@@ -330,6 +331,7 @@ class SolverRunner:
 
         self.collector_thread = threading.Thread(target=self.collect_loop, daemon=True)
         self.collector_thread.start()
+        log_event(f"solver started with mode :{self.config['run']['mode']}| workers :{actual_workers}| branches : {len(branches)} ")
         return True
 
     def collect_loop(self):
@@ -380,6 +382,7 @@ class SolverRunner:
             elapsed = self.elapsed_final
 
         print(f"[Done] {reason} | Found: {found} | Time: {elapsed}s")
+        log_event(f"solver finished | reason : {reason} | found : {found} | time: {elapsed}s")
 
     def pause(self):
         with self.lock:
@@ -388,7 +391,9 @@ class SolverRunner:
             self.paused = True
             self.pause_started = time.monotonic()
             self.run_event.clear()
+            log_event("paused")
             return True
+
 
     def resume(self):
         with self.lock:
@@ -398,7 +403,9 @@ class SolverRunner:
             self.pause_started = None
             self.paused = False
             self.run_event.set()
+            log_event("resumed")
             return True
+
 
     def stop(self, reason="stopped"):
         with self.lock:
@@ -414,7 +421,9 @@ class SolverRunner:
         self.run_event.set()
         if self.collector_thread is not None:
             self.collector_thread.join()
+        log_event(f"stoped \ reason : {reason}")
         return True
+
 
     def restart(self):
         self.stop(reason="restarted")

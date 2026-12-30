@@ -1,5 +1,6 @@
 from config_loader import load_config
 from solver import SolverRunner
+from save_logs import log_event
 
 
 def run():
@@ -9,6 +10,7 @@ def run():
         config = load_config("config/" + file_name)
     except (FileNotFoundError, KeyError, ValueError) as e:
         print(f"config error: {e}")
+        log_event(f"config error:{e} ")
         return
 
     doctors = ", ".join(doc["name"] for doc in config["doctors"])
@@ -17,7 +19,7 @@ def run():
     print(f"Days: {config['schedule']['days']}")
     print(f"Doctors: {doctors}")
     print("commands: start, pause, resume, status, stop, restart, show, exit")
-
+    log_event("loaded config")
     runner = SolverRunner(config)
 
     while True:
@@ -75,6 +77,7 @@ def run():
 
         elif cmd == "exit":
             runner.stop()
+            log_event("app stopped")
             break
 
         else:
