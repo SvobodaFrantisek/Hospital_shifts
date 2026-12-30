@@ -1,4 +1,8 @@
 from itertools import combinations
+import time
+import queue
+import multiprocessing
+import threading
 
 
 def get_weekday(schedule_cfg, day):
@@ -99,84 +103,351 @@ def get_shift_info(schedule_cfg, weekday, shift_name):
     required_quals = info.get("required_quals", {})
     return needed, required_quals
 
+def get_first_day_branches(config):
+    schedule_cfg = config["schedule"]
+    doctors = config["doctors"]
+    rules = config.get("rules", {})
+    weekday = get_weekday(schedule_cfg, 1)
+    day_needed, day_quals = get_shift_info(schedule_cfg, weekday, "day")
+    night_needed, night_quals = get_shift_info(schedule_cfg, weekday, "night")
+    zero_counts = {}
+    zero_streaks = {}
+    for doc in doctors:
+        zero_counts[doc["name"]] = 0
+        zero_streaks[doc["name"]] = 0
 
-def solve(config):
+    eligible_day = []
+    for doc in doctors:
+        if can_work_check(doc, 1, weekday, "day", set(), zero_counts, zero_streaks, rules):
+            eligible_day.append(doc)
+
+    branches = []
+    for day_team in combinations(eligible_day, day_needed):
+        if not has_required_quals(day_team, day_quals):
+            continue
+        if not team_rules_ok(day_team, rules):
+            continue
+
+        day_names = []
+        for doc in day_team:
+            day_names.append(doc["name"])
+
+        eligible_night = []
+        for doc in doctors:
+            if doc["name"] in day_names:
+                continue
+            if can_work_check(doc, 1, weekday, "night", set(), zero_counts, zero_streaks, rules):
+                eligible_night.append(doc)
+
+        for night_team in combinations(eligible_night, night_needed):
+            if not has_required_quals(night_team, night_quals):
+                continue
+            if not team_rules_ok(night_team, rules):
+                continue
+
+            night_names = []
+            for doc in night_team:
+                night_names.append(doc["name"])
+            branches.append((day_names, night_names))
+
+    return branches
+
+
+def wait_if_paused(run_event, stop_event):
+    while not run_event.is_set():
+        if stop_event.is_set():
+            return False
+        time.sleep(0.05)
+    return not stop_event.is_set()
+
+
+def worker_task(config, branches, result_queue, stop_event, run_event):
     schedule_cfg = config["schedule"]
     days = schedule_cfg["days"]
     doctors = config["doctors"]
     rules = config.get("rules", {})
 
-    solutions = []
-    current = []
-    shift_counts = {}
-    initial_streaks = {}
-    for doc in doctors:
-        shift_counts[doc["name"]] = 0
-        initial_streaks[doc["name"]] = 0
+    for day_names, night_names in branches:
+        if not wait_if_paused(run_event, stop_event):
+            break
 
-    def backtrack(day, prev_night_docs, streaks):
-        if day > days:
-            for doc in doctors:
-                if shift_counts[doc["name"]] < doc.get("min_shifts", 0):
-                    return
-            solutions.append(list(current))
-            return
-
-        weekday = get_weekday(schedule_cfg, day)
-        day_needed, day_quals = get_shift_info(schedule_cfg, weekday, "day")
-        night_needed, night_quals = get_shift_info(schedule_cfg, weekday, "night")
-
-        eligible_day = []
+        shift_counts = {}
+        streaks = {}
         for doc in doctors:
-            if can_work_check(doc, day, weekday, "day", prev_night_docs, shift_counts, streaks, rules):
-                eligible_day.append(doc)
+            name = doc["name"]
+            if name in day_names or name in night_names:
+                shift_counts[name] = 1
+                streaks[name] = 1
+            else:
+                shift_counts[name] = 0
+                streaks[name] = 0
+        current = [(1, day_names, night_names)]
 
-        for day_team in combinations(eligible_day, day_needed):
-            if not has_required_quals(day_team, day_quals):
-                continue
-            if not team_rules_ok(day_team, rules):
-                continue
+        def backtrack(day, prev_night_docs, cur_streaks):
+            if not wait_if_paused(run_event, stop_event):
+                return
 
-            day_names = []
-            for doc in day_team:
-                day_names.append(doc["name"])
-                shift_counts[doc["name"]] += 1
+            if day > days:
+                for doc in doctors:
+                    if shift_counts[doc["name"]] < doc.get("min_shifts", 0):
+                        return
+                result_queue.put(list(current))
+                return
 
-            eligible_night = []
+            weekday = get_weekday(schedule_cfg, day)
+            day_needed, day_quals = get_shift_info(schedule_cfg, weekday, "day")
+            night_needed, night_quals = get_shift_info(schedule_cfg, weekday, "night")
+
+            eligible_day = []
             for doc in doctors:
-                if doc["name"] in day_names:
-                    continue
-                if can_work_check(doc, day, weekday, "night", prev_night_docs, shift_counts, streaks, rules):
-                    eligible_night.append(doc)
+                if can_work_check(doc, day, weekday, "day", prev_night_docs, shift_counts, cur_streaks, rules):
+                    eligible_day.append(doc)
 
-            for night_team in combinations(eligible_night, night_needed):
-                if not has_required_quals(night_team, night_quals):
+            for day_team in combinations(eligible_day, day_needed):
+                if stop_event.is_set():
+                    return
+                if not has_required_quals(day_team, day_quals):
                     continue
-                if not team_rules_ok(night_team, rules):
+                if not team_rules_ok(day_team, rules):
                     continue
 
-                night_names = []
-                for doc in night_team:
-                    night_names.append(doc["name"])
+                d_names = []
+                for doc in day_team:
+                    d_names.append(doc["name"])
                     shift_counts[doc["name"]] += 1
 
-                next_streaks = {}
+                eligible_night = []
                 for doc in doctors:
-                    d_name = doc["name"]
-                    if d_name in day_names or d_name in night_names:
-                        next_streaks[d_name] = streaks[d_name] + 1
-                    else:
-                        next_streaks[d_name] = 0
+                    if doc["name"] in d_names:
+                        continue
+                    if can_work_check(doc, day, weekday, "night", prev_night_docs, shift_counts, cur_streaks, rules):
+                        eligible_night.append(doc)
 
-                current.append((day, day_names, night_names))
-                backtrack(day + 1, set(night_names), next_streaks)
-                current.pop()
+                for night_team in combinations(eligible_night, night_needed):
+                    if stop_event.is_set():
+                        break
+                    if not has_required_quals(night_team, night_quals):
+                        continue
+                    if not team_rules_ok(night_team, rules):
+                        continue
 
-                for name in night_names:
+                    n_names = []
+                    for doc in night_team:
+                        n_names.append(doc["name"])
+                        shift_counts[doc["name"]] += 1
+
+                    next_streaks = {}
+                    for doc in doctors:
+                        d_name = doc["name"]
+                        if d_name in d_names or d_name in n_names:
+                            next_streaks[d_name] = cur_streaks[d_name] + 1
+                        else:
+                            next_streaks[d_name] = 0
+
+                    current.append((day, d_names, n_names))
+                    backtrack(day + 1, set(n_names), next_streaks)
+                    current.pop()
+
+                    for name in n_names:
+                        shift_counts[name] -= 1
+
+                for name in d_names:
                     shift_counts[name] -= 1
 
-            for name in day_names:
-                shift_counts[name] -= 1
+        backtrack(2, set(night_names), streaks)
 
-    backtrack(1, set(), initial_streaks)
-    return solutions
+
+class SolverRunner:
+
+    def __init__(self, config):
+        self.config = config
+        self.lock = threading.Lock()
+        self.solutions = []
+        self.processes = []
+        self.result_queue = None
+        self.stop_event = None
+        self.run_event = None
+        self.collector_thread = None
+        self.running = False
+        self.paused = False
+        self.finished = False
+        self.stop_reason = "idle"
+        self.start_time = None
+        self.pause_started = None
+        self.paused_total = 0.0
+        self.elapsed_final = 0.0
+
+    def get_elapsed(self):
+        if self.finished:
+            return self.elapsed_final
+        if self.start_time is None:
+            return 0.0
+        now = self.pause_started if self.pause_started is not None else time.monotonic()
+        return max(0.0, now - self.start_time - self.paused_total)
+
+    def start(self):
+        with self.lock:
+            if self.running:
+                return False
+            self.solutions = []
+            self.processes = []
+            self.paused = False
+            self.finished = False
+            self.stop_reason = "completed"
+            self.paused_total = 0.0
+            self.pause_started = None
+            self.elapsed_final = 0.0
+            self.start_time = time.monotonic()
+
+        branches = get_first_day_branches(self.config)
+        if not branches:
+            with self.lock:
+                self.elapsed_final = time.monotonic() - self.start_time
+                self.finished = True
+            return True
+
+        num_workers = self.config["run"].get("workers", 2)
+        actual_workers = min(num_workers, len(branches))
+
+        self.result_queue = multiprocessing.Queue()
+        self.stop_event = multiprocessing.Event()
+        self.run_event = multiprocessing.Event()
+        self.run_event.set()
+
+        for i in range(actual_workers):
+            chunk = []
+            for j in range(i, len(branches), actual_workers):
+                chunk.append(branches[j])
+            proc = multiprocessing.Process(
+                target=worker_task,
+                args=(self.config, chunk, self.result_queue, self.stop_event, self.run_event),
+            )
+            proc.start()
+            self.processes.append(proc)
+
+        with self.lock:
+            self.running = True
+
+        self.collector_thread = threading.Thread(target=self.collect_loop, daemon=True)
+        self.collector_thread.start()
+        return True
+
+    def collect_loop(self):
+        run_cfg = self.config["run"]
+        mode = run_cfg["mode"]
+        limit_count = run_cfg.get("limit_count", 0)
+        timeout_sec = run_cfg.get("timeout_sec", 0)
+
+        while any(p.is_alive() for p in self.processes) or not self.result_queue.empty():
+            try:
+                item = self.result_queue.get(timeout=0.05)
+                with self.lock:
+                    if mode == "LIMIT" and len(self.solutions) >= limit_count:
+                        self.stop_event.set()
+                    else:
+                        self.solutions.append(item)
+                        if mode == "LIMIT" and len(self.solutions) >= limit_count:
+                            self.stop_reason = "limit"
+                            self.stop_event.set()
+            except queue.Empty:
+                pass
+
+            if mode == "TIMEOUT" and not self.paused and self.get_elapsed() >= timeout_sec:
+                with self.lock:
+                    if self.stop_reason == "completed":
+                        self.stop_reason = "timeout"
+                self.stop_event.set()
+
+        for proc in self.processes:
+            proc.join()
+
+        while True:
+            try:
+                item = self.result_queue.get_nowait()
+                with self.lock:
+                    if mode != "LIMIT" or len(self.solutions) < limit_count:
+                        self.solutions.append(item)
+            except queue.Empty:
+                break
+
+        with self.lock:
+            self.elapsed_final = self.get_elapsed()
+            self.running = False
+            self.paused = False
+            self.finished = True
+            found = len(self.solutions)
+            reason = self.stop_reason
+            elapsed = self.elapsed_final
+
+        print(f"[Done] {reason} | Found: {found} | Time: {elapsed}s")
+
+    def pause(self):
+        with self.lock:
+            if not self.running or self.paused:
+                return False
+            self.paused = True
+            self.pause_started = time.monotonic()
+            self.run_event.clear()
+            return True
+
+    def resume(self):
+        with self.lock:
+            if not self.running or not self.paused:
+                return False
+            self.paused_total += time.monotonic() - self.pause_started
+            self.pause_started = None
+            self.paused = False
+            self.run_event.set()
+            return True
+
+    def stop(self, reason="stopped"):
+        with self.lock:
+            if not self.running:
+                return False
+            if self.pause_started is not None:
+                self.paused_total += time.monotonic() - self.pause_started
+                self.pause_started = None
+            self.paused = False
+            if self.stop_reason == "completed":
+                self.stop_reason = reason
+        self.stop_event.set()
+        self.run_event.set()
+        if self.collector_thread is not None:
+            self.collector_thread.join()
+        return True
+
+    def restart(self):
+        self.stop(reason="restarted")
+        self.start()
+
+    def get_status(self):
+        with self.lock:
+            alive = sum(1 for p in self.processes if p.is_alive())
+            total = len(self.processes)
+            if self.running:
+                state = "paused" if self.paused else "running"
+            elif self.finished:
+                state = f"finished ({self.stop_reason})"
+            else:
+                state = "idle"
+            return {
+                "state": state,
+                "found": len(self.solutions),
+                "alive_workers": alive,
+                "total_workers": total,
+                "elapsed": self.get_elapsed(),
+            }
+
+    def get_solutions(self):
+        with self.lock:
+            return list(self.solutions)
+
+
+def solve(config):
+    runner = SolverRunner(config)
+    runner.start()
+    if runner.collector_thread is not None:
+        runner.collector_thread.join()
+    return runner.solutions, runner.stop_reason, runner.elapsed_final
+
+

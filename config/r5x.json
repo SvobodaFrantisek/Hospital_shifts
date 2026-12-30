@@ -1,0 +1,37 @@
+{
+  "run": {
+    "mode": "TIMEOUT",
+    "timeout_sec": 10,
+    "workers": 4
+  },
+  "schedule": {
+    "days": 9,
+    "start_weekday": 1,
+    "shifts": {
+      "day": {
+        "weekday_count": 2,
+        "weekend_count": 2,
+        "required_quals": { "senior": 1 }
+      },
+      "night": {
+        "weekday_count": 1,
+        "weekend_count": 1,
+        "required_quals": { "senior": 1 }
+      }
+    }
+  },
+  "rules": {
+    "no_day_after_night": true,
+    "no_consecutive_nights": true,
+    "max_consecutive_days": 3
+  },
+  "doctors": [
+    { "name": "Adam", "qualifications": ["senior"], "min_shifts": 6, "max_shifts": 6 },
+    { "name": "Barbara", "qualifications": ["senior"], "min_shifts": 6, "max_shifts": 6 },
+    { "name": "Cyril", "qualifications": ["senior"], "min_shifts": 6, "max_shifts": 6 },
+    { "name": "Dana", "qualifications": [], "min_shifts": 2, "max_shifts": 3 },
+    { "name": "Eva", "qualifications": [], "min_shifts": 2, "max_shifts": 3 },
+    { "name": "Filip", "qualifications": [], "min_shifts": 2, "max_shifts": 3 },
+    { "name": "Hana", "qualifications": [], "min_shifts": 2, "max_shifts": 3 }
+  ]
+}
