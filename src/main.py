@@ -102,7 +102,7 @@ def main():
 
     try:
         config = load_config(get_config_path(file_name))
-    except (FileNotFoundError, KeyError, ValueError, OSError) as error:
+    except (FileNotFoundError, KeyError, ValueError, TypeError, OSError) as error:
         print(f"config error: {error}")
         log_event(f"config error: {error}")
         return
@@ -192,7 +192,7 @@ def main():
             new_file = user_input[5:].strip()
             try:
                 new_config = load_config(get_config_path(new_file))
-            except (FileNotFoundError, KeyError, ValueError, OSError) as error:
+            except (FileNotFoundError, KeyError, ValueError, TypeError, OSError) as error:
                 print(f"config error: {error}")
                 log_event(f"config error: {error}")
                 continue

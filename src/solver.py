@@ -216,6 +216,11 @@ def worker_task(worker_id, config, day_one_options, result_queue, stop_event, ru
                         pass
                 return
 
+            days_left = days - day + 1
+            for doctor in doctors:
+                if shift_counts[doctor["name"]] + days_left < doctor.get("min_shifts", 0):
+                    return
+
             for next_day_names, next_night_names in get_day_options(
                 config, day, previous_night_doctors, shift_counts, current_days_in_row
             ):
