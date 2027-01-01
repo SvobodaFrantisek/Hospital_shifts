@@ -89,7 +89,7 @@ classDiagram
 
 Po příkazu `start` zavolá `ShiftPlanner` funkci `get_day_one_options`, která vytvoří všechny platné kombinace denní a noční směny pro první den. Pokud žádné neexistují, výpočet rovnou skončí s 0 řešeními. Jinak se větve rozdělí rovnoměrně mezi `multiprocessing.Process` workery.
 
-Každý worker prochází své větve pomocí rekurze (`backtrack`). Když najde platný rozpis, pošle ho do `multiprocessing.Queue`. Během hledání kontroluje `run_event` (pauza) a `stop_event` (ukončení). V hlavním procesu běží vlákno `_read_results`, které vybírá výsledky z fronty, ukládá je pod `threading.Lock` a hlídá splnění `LIMIT` nebo `TIMEOUT`. Čas pauzy se od celkového času odečítá.
+Každý worker prochází své větve pomocí rekurze (`backtrack`). Když najde platný rozpis, pošle ho do `multiprocessing.Queue(maxsize=1000)` (díky limitu fronty se nezaplní paměť ani u velkých zadání). Během hledání kontroluje `run_event` (pauza) a `stop_event` (ukončení). V hlavním procesu běží vlákno `_read_results`, které vybírá výsledky z fronty, počítá všechna nalezená řešení v `_found_count` a do paměti (`_solutions`) ukládá pro `show` a `export` maximálně 10 000 rozpisů (`max_stored`). Vše chrání `threading.Lock` a čas pauzy se od celkového času odečítá.
 
 ```mermaid
 sequenceDiagram

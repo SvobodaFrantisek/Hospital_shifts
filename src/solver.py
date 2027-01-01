@@ -208,8 +208,12 @@ def worker_task(worker_id, config, day_one_options, result_queue, stop_event, ru
                 for doctor in doctors:
                     if shift_counts[doctor["name"]] < doctor.get("min_shifts", 0):
                         return
-                if not stop_event.is_set():
-                    result_queue.put(list(current_schedule))
+                while not stop_event.is_set():
+                    try:
+                        result_queue.put(list(current_schedule), timeout=0.05)
+                        break
+                    except queue.Full:
+                        pass
                 return
 
             for next_day_names, next_night_names in get_day_options(
@@ -250,6 +254,7 @@ class ShiftPlanner:
 
     def __init__(self, config):
         self._config = config
+        self._max_stored = config["run"].get("max_stored", 10000)
         self._lock = threading.Lock()
         self._result_queue = None
         self._stop_event = None
@@ -261,6 +266,7 @@ class ShiftPlanner:
     def _reset_state(self):
         """Reset run state before a new search."""
         self._solutions = []
+        self._found_count = 0
         self._processes = []
         self._paused = False
         self._finished = False
@@ -301,7 +307,7 @@ class ShiftPlanner:
         wanted_workers = self._config["run"].get("workers", 2)
         worker_count = min(wanted_workers, len(day_one_options))
 
-        self._result_queue = multiprocessing.Queue()
+        self._result_queue = multiprocessing.Queue(maxsize=1000)
         self._stop_event = multiprocessing.Event()
         self._run_event = multiprocessing.Event()
         self._run_event.set()
@@ -343,11 +349,13 @@ class ShiftPlanner:
             try:
                 item = self._result_queue.get(timeout=0.05)
                 with self._lock:
-                    if mode == "LIMIT" and len(self._solutions) >= limit_count:
+                    if mode == "LIMIT" and self._found_count >= limit_count:
                         self._stop_event.set()
                     else:
-                        self._solutions.append(item)
-                        if mode == "LIMIT" and len(self._solutions) >= limit_count:
+                        self._found_count += 1
+                        if len(self._solutions) < self._max_stored:
+                            self._solutions.append(item)
+                        if mode == "LIMIT" and self._found_count >= limit_count:
                             self._stop_reason = "limit"
                             self._stop_event.set()
             except queue.Empty:
@@ -367,8 +375,10 @@ class ShiftPlanner:
             try:
                 item = self._result_queue.get_nowait()
                 with self._lock:
-                    if mode != "LIMIT" or len(self._solutions) < limit_count:
-                        self._solutions.append(item)
+                    if mode != "LIMIT" or self._found_count < limit_count:
+                        self._found_count += 1
+                        if len(self._solutions) < self._max_stored:
+                            self._solutions.append(item)
             except queue.Empty:
                 break
 
@@ -377,7 +387,7 @@ class ShiftPlanner:
             self._running = False
             self._paused = False
             self._finished = True
-            found = len(self._solutions)
+            found = self._found_count
             reason = self._stop_reason
             run_time = self._final_time
 
@@ -460,7 +470,7 @@ class ShiftPlanner:
             return {
                 "state": state,
                 "stop_reason": self._stop_reason,
-                "found": len(self._solutions),
+                "found": self._found_count,
                 "alive_workers": alive,
                 "total_workers": total,
                 "workers": workers_status,

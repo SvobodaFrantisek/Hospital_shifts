@@ -61,7 +61,7 @@ def export_schedules(file_name, config, planner):
     with open(output_path, "w", encoding="utf-8") as export_file:
         export_file.write(f"Config: {file_name}\n")
         export_file.write(f"Exported: {now}\n")
-        export_file.write(f"Total schedules: {len(solutions)} | Time: {status['time']:.2f}s\n")
+        export_file.write(f"Total schedules: {len(solutions)} | Total found: {status['found']} | Time: {status['time']:.2f}s\n")
 
         for index, schedule in enumerate(solutions, start=1):
             export_file.write(f"schedule {index}\n")
@@ -171,7 +171,8 @@ def main():
 
         elif command == "show" or command == "show all":
             solutions = planner.get_solutions()
-            print(f"Total found: {len(solutions)}")
+            status = planner.get_status()
+            print(f"Total found: {status['found']}, stored: {len(solutions)}")
             if command == "show":
                 to_print = solutions[:10]
             else:
