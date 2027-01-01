@@ -4,7 +4,7 @@ Program v Pythonu pro plánování 12hodinových denních a nočních směn lék
 
 ## Požadavky
 
-- Python 3.11 nebo novější
+- Python 3.8 nebo novější
 - Pouze standardní knihovna Pythonu (nic dalšího se neinstaluje)
 
 ## Spuštění

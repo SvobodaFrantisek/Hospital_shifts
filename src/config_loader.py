@@ -31,4 +31,18 @@ def load_config(path):
             raise ValueError(f"Duplicate doctor name: {name}")
         used_names.add(name)
 
+    rules = data.get("rules", {})
+    for rule_name in ("cannot_work_together", "must_work_together"):
+        for pair in rules.get(rule_name, []):
+            if len(pair) != 2:
+                raise ValueError(f"Rule {rule_name} must contain pairs of 2 doctor names")
+            for name in pair:
+                if name not in used_names:
+                    raise ValueError(f"Unknown doctor in {rule_name}: {name}")
+
+    for doctor in data["doctors"]:
+        for partner in doctor.get("must_work_with_any", []):
+            if partner not in used_names:
+                raise ValueError(f"Unknown doctor in must_work_with_any: {partner}")
+
     return data

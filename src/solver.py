@@ -157,6 +157,42 @@ def get_day_options(config, day, previous_night_doctors, shift_counts, days_in_r
             yield day_names, night_names
 
 
+def has_impossible_day(config):
+    """Check if any day lacks enough available or qualified doctors."""
+    schedule_config = config["schedule"]
+    days = schedule_config["days"]
+    doctors = config["doctors"]
+
+    for day in range(1, days + 1):
+        weekday = get_weekday(schedule_config, day)
+        day_needed, day_qualifications = get_shift_info(schedule_config, weekday, "day")
+        night_needed, night_qualifications = get_shift_info(schedule_config, weekday, "night")
+
+        available_doctors = []
+        day_doctors = []
+        night_doctors = []
+        for doctor in doctors:
+            if not is_available(doctor, day, weekday):
+                continue
+            available_doctors.append(doctor)
+            allowed_shifts = doctor.get("allowed_shifts", ["day", "night"])
+            if "day" in allowed_shifts:
+                day_doctors.append(doctor)
+            if "night" in allowed_shifts:
+                night_doctors.append(doctor)
+
+        if len(available_doctors) < day_needed + night_needed:
+            return True
+        if len(day_doctors) < day_needed or len(night_doctors) < night_needed:
+            return True
+        if not has_required_qualifications(day_doctors, day_qualifications):
+            return True
+        if not has_required_qualifications(night_doctors, night_qualifications):
+            return True
+
+    return False
+
+
 def get_day_one_options(config):
     """Build independent day-1 options to split work across worker processes."""
     doctors = config["doctors"]
@@ -299,7 +335,10 @@ class ShiftPlanner:
             self._stop_reason = "completed"
             self._start_time = time.monotonic()
 
-        day_one_options = get_day_one_options(self._config)
+        if has_impossible_day(self._config):
+            day_one_options = []
+        else:
+            day_one_options = get_day_one_options(self._config)
         if not day_one_options:
             with self._lock:
                 self._final_time = time.monotonic() - self._start_time

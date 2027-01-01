@@ -89,7 +89,7 @@ classDiagram
 
 Po příkazu `start` zavolá `ShiftPlanner` funkci `get_day_one_options`, která vytvoří všechny platné kombinace denní a noční směny pro první den. Pokud žádné neexistují, výpočet rovnou skončí s 0 řešeními. Jinak se větve rozdělí rovnoměrně mezi `multiprocessing.Process` workery.
 
-Každý worker prochází své větve pomocí rekurze (`backtrack`). Když najde platný rozpis, pošle ho do `multiprocessing.Queue(maxsize=1000)` (díky limitu fronty se nezaplní paměť ani u velkých zadání). Během hledání kontroluje `run_event` (pauza) a `stop_event` (ukončení). V hlavním procesu běží vlákno `_read_results`, které vybírá výsledky z fronty, počítá všechna nalezená řešení v `_found_count` a do paměti (`_solutions`) ukládá pro `show` a `export` maximálně 10 000 rozpisů (`max_stored`). Vše chrání `threading.Lock` a čas pauzy se od celkového času odečítá.
+Každý worker prochází své větve pomocí rekurze (`backtrack`). Když najde platný rozpis, pošle ho do `multiprocessing.Queue(maxsize=1000)` (díky limitu fronty se nezaplní paměť ani u velkých zadání). Během hledání kontroluje `run_event` (pauza) a `stop_event` (ukončení). V hlavním procesu běží vlákno `_read_results`, které vybírá výsledky z fronty, hlídá režimy `LIMIT` a `TIMEOUT`, počítá všechna nalezená řešení v `_found_count` a do paměti (`_solutions`) ukládá pro `show` a `export` maximálně 10 000 rozpisů (`max_stored`). Vše chrání `threading.Lock` a čas pauzy se od celkového času odečítá.
 
 ```mermaid
 sequenceDiagram
@@ -114,7 +114,7 @@ sequenceDiagram
 
 ## 4. Použité technologie a závislosti
 
-- Jazyk: Python 3.11+
+- Jazyk: Python 3.8+
 - Operační systém: Windows (spouštění přes `bin\run.bat`)
 - Knihovny třetích stran: žádné
 - Použité moduly ze standardní knihovny Pythonu: `itertools`, `multiprocessing`, `queue`, `threading`, `time`, `datetime`, `json`, `os`, `sys`, `unittest`, `tempfile`
@@ -129,6 +129,7 @@ Vstupní data jsou uložená v JSON souborech ve složce `config/`.
 | `run.workers` | ne | Počet worker procesů, celé číslo >= 1 (výchozí 2 ve solveru) |
 | `run.limit_count` | pro `LIMIT` | Počet hledaných řešení >= 1 |
 | `run.timeout_sec` | pro `TIMEOUT` | Časový limit v sekundách > 0 |
+| `run.max_stored` | ne | Maximální počet rozpisů uložených v paměti pro `show` a `export` (výchozí 10000) |
 | `schedule.days` | ano | Počet dnů plánu >= 1 |
 | `schedule.start_weekday` | ne | Den prvního dne v týdnu (1 = pondělí až 7 = neděle, výchozí 1) |
 | `schedule.shifts` | ne | Nastavení pro `day` a `night`: `weekday_count`, `weekend_count`, `required_quals` |
@@ -143,7 +144,7 @@ Volitelná pole u každého lékaře v `doctors`: `qualifications`, `allowed_shi
 
 ## 6. Instalace, spuštění a použití
 
-Instalace není potřeba, stačí mít nainstalovaný Python 3.11+. Postup spuštění a tabulka příkazů jsou v souboru [README.md](../README.md). Aplikace se pouští z kořene projektu přes `bin\run.bat` nebo s parametrem `bin\run.bat basic.json`.
+Instalace není potřeba, stačí mít nainstalovaný Python 3.8+. Postup spuštění a tabulka příkazů jsou v souboru [README.md](../README.md). Aplikace se pouští z kořene projektu přes `bin\run.bat` nebo s parametrem `bin\run.bat basic.json`.
 
 ## 7. Chybové stavy
 
@@ -181,8 +182,8 @@ Známá omezení:
 
 - Práce se dělí jen podle kombinací 1. dne. Když má 1. den málo možností, neběží víc workerů než kolik je těchto větví.
 - Každý proces používá v `save_logs.py` svůj vlastní `threading.Lock()`. Když skončí víc workerů přesně ve stejný okamžik, může se některý řádek v `logs/solver.log` přepsat nebo vynechat.
-- Nejsou udělané měkké preference (např. že někdo jen preferuje denní směny, ale není to povinné), týdenní minima ani omezení dvojic jen na víkendy.
+- Nejsou udělané měkké preference (např. že někdo jen preferuje denní směny, ale není to povinné), týdenní minima, omezení dvojic jen na víkendy ani omezení povolených směn jen na část období.
 
 ## 10. Licence a autorství
 
-Projekt napsal František Michael Svoboda jako školní práci pro SPŠE Ječná. Kód je vlastní prací autora a je poskytnut pod licencí MIT pro studijní účely.
+Projekt napsal František Michael Svoboda jako školní práci pro SPŠE Ječná. Kód je vlastní prací autora a je poskytnut pod licencí MIT pro studijní účely. Při ladění, testování a tvorbě dokumentace byly jako pomocný nástroj využity nástroje AI.

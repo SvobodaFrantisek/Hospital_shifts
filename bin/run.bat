@@ -1,4 +1,10 @@
 @echo off
+rem Author: Frantisek Michael Svoboda
 cd /d "%~dp0.."
-python src/main.py %*
+where python >nul 2>nul
+if errorlevel 1 (
+    py -3 src/main.py %*
+) else (
+    python src/main.py %*
+)
 pause
